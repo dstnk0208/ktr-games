@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="へびさんぽ">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#2b4a5a">
+<title>へびさんぽ</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #2b4a5a; font-family: "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+  html, body { position: fixed; inset: 0; }
+  canvas { display: block; touch-action: none; }
+  #score { position: fixed; top: calc(16px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font-size: 56px; font-weight: bold; color: #fff; text-shadow: 0 3px 6px rgba(0,0,0,.35); pointer-events: none; }
+  #info { position: fixed; top: calc(16px + env(safe-area-inset-top)); right: calc(80px + env(safe-area-inset-right)); background: rgba(0,0,0,.25); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 18px; line-height: 1.6; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: rgba(20,50,70,.55); color: #fff; text-align: center; padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+  .screen > :first-child { margin-top: auto; }
+  .screen > :last-child { margin-bottom: auto; }
+  .screen h1 { font-size: 64px; text-shadow: 0 4px 8px rgba(0,0,0,.4); }
+  .screen p { font-size: 22px; line-height: 1.6; }
+  .screen button { font-size: 32px; font-weight: bold; padding: 14px 48px; border: none; border-radius: 40px; background: linear-gradient(#ffb347, #ff7b00); color: #fff; box-shadow: 0 6px 0 #c35a00; cursor: pointer; font-family: inherit; touch-action: manipulation; }
+  .screen button:active { transform: translateY(4px); box-shadow: 0 2px 0 #c35a00; }
+  #muteBtn { position: fixed; top: calc(16px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); touch-action: manipulation; z-index: 10; width: 52px; height: 52px; font-size: 26px; border: none; border-radius: 50%; background: rgba(0,0,0,.25); cursor: pointer; }
+  #quitBtn { position: fixed; top: calc(16px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); touch-action: manipulation; z-index: 10; width: 52px; height: 52px; font-size: 28px; font-weight: bold; color: #fff; border: none; border-radius: 50%; background: rgba(0,0,0,.25); cursor: pointer; font-family: inherit; }
+  @media (hover: hover) { #quitBtn:hover { background: rgba(200,40,40,.7); } }
+  #quitBtn:active { background: rgba(200,40,40,.7); }
+  /* たてむきの iPad や ちいさい がめん */
+  @media (max-height: 760px), (max-width: 700px) {
+    .screen { gap: 12px; }
+    .screen h1 { font-size: 44px; }
+    .screen p { font-size: 18px; }
+    .rules { font-size: 16px; line-height: 1.6; }
+    .screen button { font-size: 28px; padding: 12px 40px; }
+    #score { font-size: 44px; }
+    #info { font-size: 15px; padding: 8px 12px; }
+  }
+  .hidden { display: none !important; }
+  .rules { background: rgba(255,255,255,.15); border-radius: 16px; padding: 12px 24px; font-size: 18px; text-align: left; line-height: 1.8; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="score" class="hidden">0</div>
+<div id="info" class="hidden">ながさ: <span id="len">5</span><br>ハイスコア: <span id="hi1">0</span><span id="magnetInfo" class="hidden"><br>🧲 あと <span id="magnetSec">0</span>びょう</span></div>
+<button id="muteBtn" title="BGM オン/オフ（Mキー）">🎵</button>
+<button id="quitBtn" class="hidden" title="ゲームを おわる（Escキー）">✕</button>
+
+<div id="title" class="screen">
+  <h1>🐍 へびさんぽ 💎</h1>
+  <div class="rules">
+    🔵 青 … 1こ のびる<br>
+    🟢 緑 … 2こ のびる<br>
+    🔴 赤 … 3こ のびる<br>
+    🌈 虹色 … 5こ のびる（めずらしい！）<br>
+    ⬜ ブロック … 3こ へっちゃう<br>
+    🧲 マグネット … まわりの クリスタルを あつめる！<br>
+    📦 たからばこ … クリスタルが とびだす！（木・銀・金）<br>
+    かべにぶつかっても だいじょうぶ
+  </div>
+  <p>うごかしかた: やじるしキー / マウス / ゆびでドラッグ</p>
+  <p>ハイスコア: <span id="hi2">0</span></p>
+  <button id="startBtn">スタート</button>
+</div>
+
+<div id="over" class="screen hidden">
+  <h1 id="overTitle">ゲームオーバー</h1>
+  <p id="overReason"></p>
+  <p style="font-size:36px">スコア: <span id="finalScore">0</span></p>
+  <p>ハイスコア: <span id="hi3">0</span></p>
+  <p id="newRecord" class="hidden" style="color:#ffe066;font-size:28px">🎉 しんきろく！ 🎉</p>
+  <button id="retryBtn">もういちど</button>
+</div>
+
+<script>
+// ===== せってい =====
+const WORLD_W = 2400;          // フィールドのはば
+const WORLD_H = 1600;          // フィールドのたかさ
+const START_LENGTH = 5;        // さいしょの へびの ながさ
+const SEG_R = 16;              // へびの 玉の おおきさ（はんけい）
+const SEG_GAP = 12;            // 玉と玉の あいだ
+const SPEED = 170;             // すすむ はやさ
+const TURN_SPEED = 4.5;        // まがる はやさ
+const CRYSTAL_COUNT = 30;
+const BLOCK_COUNT = 10;
+const BLOCK_DAMAGE = 3;
+
+const MAGNET_COUNT = 2;        // フィールドの マグネットの かず
+const MAGNET_TIME = 8;         // マグネットが きく じかん（びょう）
+const MAGNET_R = 350;          // マグネットが きく はんい（ひろめ）
+const MAGNET_PULL = 600;       // クリスタルが すいよせられる はやさ
+const CHEST_COUNT = 2;         // フィールドの たからばこの かず
+
+// たからばこの レアど（クリスタルの かずは レアどに ひれい）
+const CHESTS = [
+  { name: 'wood',   label: '木の たからばこ', color: '#b5703a', dark: '#7a4520', band: '#e0b070', crystals: 5,  weight: 60 },
+  { name: 'silver', label: '銀の たからばこ', color: '#c9d2da', dark: '#7f8a94', band: '#ffffff', crystals: 10, weight: 30 },
+  { name: 'gold',   label: '金の たからばこ', color: '#ffcc33', dark: '#c48a00', band: '#fff3b0', crystals: 15, weight: 10 },
+];
+
+const CRYSTALS = [
+  { name: 'blue',    color: '#3fa9ff', grow: 1,  score: 10, weight: 50 },
+  { name: 'green',   color: '#3ddc6a', grow: 2,  score: 20, weight: 30 },
+  { name: 'red',     color: '#ff4040', grow: 3,  score: 30, weight: 15 },
+  { name: 'rainbow', color: '#b04cff', grow: 5,  score: 50, weight: 5  },
+];
+
+// ===== がめん =====
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let viewW = 0, viewH = 0;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  viewW = window.innerWidth;
+  viewH = window.innerHeight;
+  canvas.width = viewW * dpr;
+  canvas.height = viewH * dpr;
+  canvas.style.width = viewW + 'px';
+  canvas.style.height = viewH + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+// iPad を まわしたとき、すこし まってから サイズを はかりなおす
+window.addEventListener('orientationchange', () => setTimeout(resize, 300));
+resize();
+
+const $ = id => document.getElementById(id);
+
+// ===== ハイスコア =====
+let highScore = 0;
+try { highScore = Number(localStorage.getItem('hebisanpo-hi')) || 0; } catch (e) {}
+function saveHighScore() {
+  try { localStorage.setItem('hebisanpo-hi', String(highScore)); } catch (e) {}
+}
+function showHighScore() {
+  $('hi1').textContent = highScore;
+  $('hi2').textContent = highScore;
+  $('hi3').textContent = highScore;
+}
+showHighScore();
+
+// ===== おと =====
+let audio = null;
+function getAudio() {
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state !== 'running') audio.resume();
+  return audio;
+}
+function beep(freqs, type) {
+  try {
+    getAudio();
+    let t = audio.currentTime;
+    for (const f of freqs) {
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.type = type || 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.15, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+      o.connect(g).connect(audio.destination);
+      o.start(t);
+      o.stop(t + 0.15);
+      t += 0.08;
+    }
+  } catch (e) {}
+}
+
+// ===== BGM（8ビット レトロ） =====
+// 1もじ = 8ぶおんぷ。「.」は やすみ
+const BGM_TEMPO = 150;
+const BGM_MELODY = [
+  'C5','E5','G5','E5','C6','.','G5','.',
+  'A4','C5','E5','C5','A5','.','E5','.',
+  'F4','A4','C5','A4','F5','.','C5','.',
+  'G4','B4','D5','B4','G5','F5','E5','D5',
+  'C5','E5','G5','E5','C6','.','G5','.',
+  'A4','C5','E5','C5','A5','.','G5','.',
+  'F5','E5','D5','C5','D5','.','E5','.',
+  'C5','.','G4','.','C5','.','.','.',
+];
+const BGM_BASS = [ // 1小節ごとの コード（4ぶおんぷで 2こずつ）
+  ['C3','C3'], ['A2','A2'], ['F2','F2'], ['G2','G2'],
+  ['C3','C3'], ['A2','A2'], ['F2','G2'], ['C3','C3'],
+];
+const NOTE_INDEX = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function noteFreq(n) {
+  const midi = 12 * (Number(n[1]) + 1) + NOTE_INDEX[n[0]];
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+let bgmMuted = false;
+try { bgmMuted = localStorage.getItem('hebisanpo-mute') === '1'; } catch (e) {}
+let bgmTimer = null, bgmStep = 0, bgmNextTime = 0, bgmGain = null, noiseBuf = null;
+
+function bgmTone(freq, type, vol, t, len) {
+  const o = audio.createOscillator();
+  const g = audio.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.setValueAtTime(vol, t + len * 0.7);
+  g.gain.linearRampToValueAtTime(0, t + len * 0.95);
+  o.connect(g).connect(bgmGain);
+  o.start(t);
+  o.stop(t + len);
+}
+
+function bgmHat(t) {
+  if (!noiseBuf) {
+    noiseBuf = audio.createBuffer(1, audio.sampleRate * 0.05, audio.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const s = audio.createBufferSource();
+  const g = audio.createGain();
+  s.buffer = noiseBuf;
+  g.gain.setValueAtTime(0.05, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+  s.connect(g).connect(bgmGain);
+  s.start(t);
+}
+
+function bgmSchedule() {
+  const stepLen = 60 / BGM_TEMPO / 2;
+  while (bgmNextTime < audio.currentTime + 0.15) {
+    const i = bgmStep % BGM_MELODY.length;
+    const n = BGM_MELODY[i];
+    if (n !== '.') {
+      // つぎが やすみなら すこし ながく ならす
+      const len = BGM_MELODY[(i + 1) % BGM_MELODY.length] === '.' ? stepLen * 2 : stepLen;
+      bgmTone(noteFreq(n), 'square', 0.07, bgmNextTime, len);
+    }
+    if (i % 2 === 0) {
+      const bar = Math.floor(i / 8), half = Math.floor((i % 8) / 4);
+      const b = BGM_BASS[bar][half];
+      // ベースは オクターブを いったりきたり
+      const f = noteFreq(b) * (i % 4 === 0 ? 1 : 2);
+      bgmTone(f, 'triangle', 0.18, bgmNextTime, stepLen * 2);
+    }
+    bgmHat(bgmNextTime + (i % 2 ? 0 : stepLen / 2));
+    bgmNextTime += stepLen;
+    bgmStep++;
+  }
+}
+
+function startBgm() {
+  try {
+    getAudio();
+    stopBgm();
+    bgmGain = audio.createGain();
+    bgmGain.gain.value = bgmMuted ? 0 : 1;
+    bgmGain.connect(audio.destination);
+    bgmStep = 0;
+    bgmNextTime = audio.currentTime + 0.1;
+    bgmSchedule();
+    bgmTimer = setInterval(bgmSchedule, 50);
+  } catch (e) {}
+}
+
+function stopBgm() {
+  if (bgmTimer) clearInterval(bgmTimer);
+  bgmTimer = null;
+  if (bgmGain) {
+    try { bgmGain.disconnect(); } catch (e) {}
+    bgmGain = null;
+  }
+}
+
+function toggleMute() {
+  bgmMuted = !bgmMuted;
+  try { localStorage.setItem('hebisanpo-mute', bgmMuted ? '1' : '0'); } catch (e) {}
+  if (bgmGain) bgmGain.gain.value = bgmMuted ? 0 : 1;
+  $('muteBtn').textContent = bgmMuted ? '🔇' : '🎵';
+}
+
+// ===== ゲームの じょうたい =====
+let state = 'title';   // title / play / over
+let snake, crystals, blocks, magnets, chests, score, flashTime, magnetTime;
+let popups = [];
+let time = 0;
+
+function rand(a, b) { return a + Math.random() * (b - a); }
+
+// へびの頭から はなれた ばしょを えらぶ
+function freePlace(margin) {
+  for (let i = 0; i < 50; i++) {
+    const x = rand(margin, WORLD_W - margin);
+    const y = rand(margin, WORLD_H - margin);
+    if (!snake || Math.hypot(x - snake.segs[0].x, y - snake.segs[0].y) > 200) return { x, y };
+  }
+  return { x: rand(margin, WORLD_W - margin), y: rand(margin, WORLD_H - margin) };
+}
+
+function pickWeighted(list) {
+  const total = list.reduce((s, c) => s + c.weight, 0);
+  let r = Math.random() * total;
+  for (const c of list) {
+    if ((r -= c.weight) < 0) return c;
+  }
+  return list[0];
+}
+function pickCrystalType() { return pickWeighted(CRYSTALS); }
+
+function newCrystal() {
+  const p = freePlace(40);
+  return { x: p.x, y: p.y, type: pickCrystalType(), phase: Math.random() * Math.PI * 2 };
+}
+
+function newBlock() {
+  const p = freePlace(60);
+  return { x: p.x, y: p.y, size: 34 };
+}
+
+function newMagnet() {
+  const p = freePlace(60);
+  return { x: p.x, y: p.y, phase: Math.random() * Math.PI * 2 };
+}
+
+function newChest() {
+  const p = freePlace(60);
+  return { x: p.x, y: p.y, type: pickWeighted(CHESTS), phase: Math.random() * Math.PI * 2 };
+}
+
+// たからばこを あける：クリスタルが まわりに とびちる
+function openChest(ch) {
+  const n = ch.type.crystals;
+  for (let k = 0; k < n; k++) {
+    const a = Math.PI * 2 * k / n + rand(-0.3, 0.3);
+    const sp = rand(200, 480);
+    crystals.push({
+      x: ch.x, y: ch.y, type: pickCrystalType(), phase: Math.random() * Math.PI * 2,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      wait: 0.5,      // とびだしてすぐは たべられない
+      bonus: true,    // たべても あたらしく でてこない
+    });
+  }
+}
+
+function startGame() {
+  snake = { segs: [], angle: 0 };
+  for (let i = 0; i < START_LENGTH; i++) {
+    snake.segs.push({ x: WORLD_W / 2 - i * SEG_GAP, y: WORLD_H / 2 });
+  }
+  crystals = [];
+  blocks = [];
+  for (let i = 0; i < CRYSTAL_COUNT; i++) crystals.push(newCrystal());
+  for (let i = 0; i < BLOCK_COUNT; i++) blocks.push(newBlock());
+  magnets = [];
+  chests = [];
+  for (let i = 0; i < MAGNET_COUNT; i++) magnets.push(newMagnet());
+  for (let i = 0; i < CHEST_COUNT; i++) chests.push(newChest());
+  magnetTime = 0;
+  popups = [];
+  score = 0;
+  flashTime = 0;
+  time = 0;
+  input.targetAngle = null;
+  state = 'play';
+  $('title').classList.add('hidden');
+  $('over').classList.add('hidden');
+  $('score').classList.remove('hidden');
+  $('info').classList.remove('hidden');
+  $('quitBtn').classList.remove('hidden');
+  updateHud();
+  startBgm();
+}
+
+function gameOver(reason, quit) {
+  if (state !== 'play') return;
+  state = 'over';
+  stopBgm();
+  $('quitBtn').classList.add('hidden');
+  $('overTitle').textContent = quit ? 'おしまい' : 'ゲームオーバー';
+  if (!quit) beep([400, 300, 200], 'triangle');
+  const isNew = score > highScore;
+  if (isNew) { highScore = score; saveHighScore(); }
+  showHighScore();
+  $('overReason').textContent = reason;
+  $('finalScore').textContent = score;
+  $('newRecord').classList.toggle('hidden', !isNew);
+  $('over').classList.remove('hidden');
+}
+
+function updateHud() {
+  $('score').textContent = score;
+  $('len').textContent = snake.segs.length;
+  $('magnetInfo').classList.toggle('hidden', magnetTime <= 0);
+  $('magnetSec').textContent = Math.ceil(magnetTime);
+}
+
+// ながさを かえる（プラスで のびる、マイナスで へる）
+function changeLength(n) {
+  if (n > 0) {
+    const tail = snake.segs[snake.segs.length - 1];
+    for (let i = 0; i < n; i++) snake.segs.push({ x: tail.x, y: tail.y });
+  } else {
+    const newLen = snake.segs.length + n;
+    if (newLen <= 0) {
+      snake.segs.length = 1;
+      return false;
+    }
+    snake.segs.length = newLen;
+    flashTime = 0.6;
+  }
+  return true;
+}
+
+function addPopup(text, color, x, y) {
+  popups.push({ text, color, x, y, life: 1 });
+}
+
+// ===== そうさ =====
+const input = { keys: {}, targetAngle: null, mouse: null, touch: null };
+
+window.addEventListener('keydown', e => {
+  input.keys[e.key.toLowerCase()] = true;
+  if (e.key.startsWith('Arrow')) e.preventDefault();
+  if ((e.key === 'Enter' || e.key === ' ') && state !== 'play') startGame();
+  if (e.key === 'm' || e.key === 'M') toggleMute();
+  if (e.key === 'Escape' && state === 'play') quitGame();
+});
+window.addEventListener('keyup', e => { input.keys[e.key.toLowerCase()] = false; });
+
+canvas.addEventListener('mousemove', e => { input.mouse = { x: e.clientX, y: e.clientY }; });
+
+const STICK_R = 60;
+function stickHome() { return { x: 110, y: viewH - 110 }; }
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (input.touch) return;   // 2ほんめの ゆびは むし
+  const t = e.changedTouches[0];
+  input.touch = { id: t.identifier, bx: t.clientX, by: t.clientY, x: t.clientX, y: t.clientY };
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (input.touch && t.identifier === input.touch.id) {
+      input.touch.x = t.clientX;
+      input.touch.y = t.clientY;
+    }
+  }
+}, { passive: false });
+function endTouch(e) {
+  for (const t of e.changedTouches) {
+    if (input.touch && t.identifier === input.touch.id) input.touch = null;
+  }
+}
+canvas.addEventListener('touchend', endTouch);
+canvas.addEventListener('touchcancel', endTouch);
+// iPad で ピンチや ダブルタップで ズームしないように
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+}
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+
+function readInput() {
+  const k = input.keys;
+  let dx = 0, dy = 0;
+  if (k['arrowleft'] || k['a']) dx -= 1;
+  if (k['arrowright'] || k['d']) dx += 1;
+  if (k['arrowup'] || k['w']) dy -= 1;
+  if (k['arrowdown'] || k['s']) dy += 1;
+  if (dx || dy) {
+    input.mouse = null;
+    return Math.atan2(dy, dx);
+  }
+  if (input.touch) {
+    const tx = input.touch.x - input.touch.bx, ty = input.touch.y - input.touch.by;
+    if (Math.hypot(tx, ty) > 8) return Math.atan2(ty, tx);
+    return input.targetAngle;
+  }
+  if (input.mouse) {
+    const mx = input.mouse.x - viewW / 2, my = input.mouse.y - viewH / 2;
+    if (Math.hypot(mx, my) > 10) return Math.atan2(my, mx);
+  }
+  return input.targetAngle;
+}
+
+// ===== うごき =====
+function update(dt) {
+  time += dt;
+  for (const p of popups) { p.life -= dt; p.y -= 40 * dt; }
+  popups = popups.filter(p => p.life > 0);
+  if (state !== 'play') return;
+
+  flashTime = Math.max(0, flashTime - dt);
+  magnetTime = Math.max(0, magnetTime - dt);
+
+  // むきを かえる
+  input.targetAngle = readInput();
+  if (input.targetAngle !== null) {
+    let diff = input.targetAngle - snake.angle;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const maxTurn = TURN_SPEED * dt;
+    snake.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
+  }
+
+  // あたまを すすめる
+  const head = snake.segs[0];
+  head.x += Math.cos(snake.angle) * SPEED * dt;
+  head.y += Math.sin(snake.angle) * SPEED * dt;
+
+  // かべ（ぶつかっても なにも おこらない。かべの そとには でられない）
+  head.x = Math.max(SEG_R, Math.min(WORLD_W - SEG_R, head.x));
+  head.y = Math.max(SEG_R, Math.min(WORLD_H - SEG_R, head.y));
+
+  // からだが ついてくる
+  for (let i = 1; i < snake.segs.length; i++) {
+    const prev = snake.segs[i - 1], s = snake.segs[i];
+    const dx = s.x - prev.x, dy = s.y - prev.y;
+    const d = Math.hypot(dx, dy);
+    if (d > SEG_GAP) {
+      s.x = prev.x + dx / d * SEG_GAP;
+      s.y = prev.y + dy / d * SEG_GAP;
+    }
+  }
+
+  // マグネットを とる
+  for (let i = 0; i < magnets.length; i++) {
+    const m = magnets[i];
+    if (Math.hypot(m.x - head.x, m.y - head.y) < SEG_R + 20) {
+      magnets[i] = newMagnet();
+      magnetTime = MAGNET_TIME;
+      addPopup('🧲 マグネット！', '#e8333a', head.x, head.y - 40);
+      beep([523, 659, 784, 1047], 'triangle');
+    }
+  }
+
+  // たからばこを あける
+  for (let i = 0; i < chests.length; i++) {
+    const ch = chests[i];
+    if (Math.hypot(ch.x - head.x, ch.y - head.y) < SEG_R + 22) {
+      openChest(ch);
+      chests[i] = newChest();
+      addPopup('📦 ' + ch.type.crystals + 'こ！', ch.type.dark, head.x, head.y - 40);
+      beep(ch.type.name === 'gold' ? [523, 659, 784, 1047, 1319, 1568] :
+           ch.type.name === 'silver' ? [523, 659, 784, 1047] : [523, 659, 784], 'square');
+    }
+  }
+
+  // クリスタルが とびちる・すいよせられる
+  for (const c of crystals) {
+    if (c.wait) c.wait = Math.max(0, c.wait - dt);
+    if (c.vx || c.vy) {
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      const f = Math.pow(0.04, dt);
+      c.vx *= f; c.vy *= f;
+      if (Math.hypot(c.vx, c.vy) < 10) { c.vx = 0; c.vy = 0; }
+      c.x = Math.max(20, Math.min(WORLD_W - 20, c.x));
+      c.y = Math.max(20, Math.min(WORLD_H - 20, c.y));
+    }
+    if (magnetTime > 0 && !c.wait) {
+      const dx = head.x - c.x, dy = head.y - c.y;
+      const d = Math.hypot(dx, dy);
+      if (d < MAGNET_R && d > 0) {
+        const step = Math.min(d, (MAGNET_PULL + (MAGNET_R - d) * 2) * dt);
+        c.x += dx / d * step;
+        c.y += dy / d * step;
+      }
+    }
+  }
+
+  // クリスタルを たべる
+  for (let i = crystals.length - 1; i >= 0; i--) {
+    const c = crystals[i];
+    if (!c.wait && Math.hypot(c.x - head.x, c.y - head.y) < SEG_R + 14) {
+      const t = c.type;
+      score += t.score;
+      if (c.bonus) crystals.splice(i, 1);
+      else crystals[i] = newCrystal();
+      if (t.grow > 0) {
+        changeLength(t.grow);
+        addPopup('+' + t.grow, t.color, head.x, head.y - 30);
+        beep([660 + t.grow * 120, 990 + t.grow * 120]);
+      } else {
+        addPopup(String(t.grow), '#ff3b3b', head.x, head.y - 30);
+        beep([300, 200], 'square');
+        if (!changeLength(t.grow)) { updateHud(); gameOver('へびが いなくなっちゃった！'); return; }
+      }
+    }
+  }
+
+  // ブロックを たべちゃう
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (Math.abs(b.x - head.x) < b.size / 2 + SEG_R * 0.7 && Math.abs(b.y - head.y) < b.size / 2 + SEG_R * 0.7) {
+      blocks[i] = newBlock();
+      addPopup('-' + BLOCK_DAMAGE, '#ff3b3b', head.x, head.y - 30);
+      beep([250, 150], 'square');
+      if (!changeLength(-BLOCK_DAMAGE)) { updateHud(); gameOver('ブロックを たべすぎて へびが いなくなっちゃった！'); return; }
+    }
+  }
+
+  updateHud();
+}
+
+// ===== えがく =====
+function hexPath(cx, cy, r) {
+  ctx.moveTo(cx + r, cy);
+  for (let i = 1; i <= 6; i++) {
+    const a = Math.PI / 3 * i;
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+}
+
+function drawBackground(camX, camY) {
+  ctx.fillStyle = '#2b4a5a';
+  ctx.fillRect(0, 0, viewW, viewH);
+  ctx.save();
+  ctx.translate(-camX, -camY);
+  // フィールド
+  ctx.fillStyle = '#a9d4dc';
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  // 六角形の もよう
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, WORLD_W, WORLD_H);
+  ctx.clip();
+  const r = 50, w = r * 1.5, h = r * Math.sqrt(3);
+  ctx.beginPath();
+  const c0 = Math.floor(camX / w) - 1, c1 = Math.ceil((camX + viewW) / w) + 1;
+  const r0 = Math.floor(camY / h) - 1, r1 = Math.ceil((camY + viewH) / h) + 1;
+  for (let c = c0; c <= c1; c++) {
+    for (let rr = r0; rr <= r1; rr++) {
+      hexPath(c * w, rr * h + (c % 2 ? h / 2 : 0), r - 3);
+    }
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.25)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+  // かべ
+  ctx.strokeStyle = '#e8554e';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(-5, -5, WORLD_W + 10, WORLD_H + 10);
+  ctx.restore();
+}
+
+function drawCrystal(c) {
+  const bob = Math.sin(time * 3 + c.phase) * 3;
+  const x = c.x, y = c.y + bob, s = 12;
+  let color = c.type.color;
+  if (c.type.name === 'rainbow') {
+    const g = ctx.createLinearGradient(x - s, y - s, x + s, y + s);
+    const h = (time * 120) % 360;
+    for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `hsl(${(h + i * 60) % 360},90%,60%)`);
+    color = g;
+  }
+  ctx.beginPath();
+  ctx.moveTo(x, y - s * 1.3);
+  ctx.lineTo(x + s, y);
+  ctx.lineTo(x, y + s * 1.3);
+  ctx.lineTo(x - s, y);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.shadowColor = c.type.name === 'rainbow' ? '#fff' : c.type.color;
+  ctx.shadowBlur = c.type.name === 'rainbow' ? 18 + Math.sin(time * 8) * 8 : 10;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  // ひかり
+  ctx.beginPath();
+  ctx.moveTo(x, y - s * 1.3);
+  ctx.lineTo(x - s, y);
+  ctx.lineTo(x - s * 0.3, y);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.fill();
+}
+
+function drawBlock(b) {
+  const h = b.size / 2;
+  ctx.fillStyle = '#7d8790';
+  ctx.fillRect(b.x - h, b.y - h, b.size, b.size);
+  ctx.fillStyle = '#9ea8b0';
+  ctx.fillRect(b.x - h, b.y - h, b.size, 7);
+  ctx.strokeStyle = '#555d64';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(b.x - h, b.y - h, b.size, b.size);
+}
+
+function drawMagnet(m) {
+  const bob = Math.sin(time * 3 + m.phase) * 4;
+  const x = m.x, y = m.y + bob;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.sin(time * 2 + m.phase) * 0.2);
+  ctx.shadowColor = '#fff';
+  ctx.shadowBlur = 12;
+  // U の かたち（あかい ぶぶん）
+  ctx.beginPath();
+  ctx.arc(0, -2, 13, Math.PI, 0, true);
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#e8333a';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-13, -2); ctx.lineTo(-13, -12);
+  ctx.moveTo(13, -2); ctx.lineTo(13, -12);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // ぎんいろの さき
+  ctx.fillStyle = '#e6e9ec';
+  ctx.fillRect(-18, -20, 10, 9);
+  ctx.fillRect(8, -20, 10, 9);
+  ctx.restore();
+}
+
+function drawChest(ch) {
+  const t = ch.type;
+  const x = ch.x, y = ch.y, w = 44, h = 32;
+  // きらきら（銀と金）
+  if (t.name !== 'wood') {
+    ctx.shadowColor = t.name === 'gold' ? '#fff27a' : '#ffffff';
+    ctx.shadowBlur = (t.name === 'gold' ? 22 : 12) + Math.sin(time * 5 + ch.phase) * 6;
+  }
+  // はこ
+  ctx.fillStyle = t.color;
+  ctx.fillRect(x - w / 2, y - h / 2 + 8, w, h - 8);
+  ctx.shadowBlur = 0;
+  // ふた
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, y - h / 2 + 10);
+  ctx.quadraticCurveTo(x, y - h / 2 - 10, x + w / 2, y - h / 2 + 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = t.dark;
+  ctx.strokeRect(x - w / 2, y - h / 2 + 8, w, h - 8);
+  ctx.stroke();
+  // おび
+  ctx.fillStyle = t.band;
+  ctx.fillRect(x - w / 2, y - 1, w, 4);
+  // かぎ
+  ctx.fillStyle = t.dark;
+  ctx.fillRect(x - 4, y - 4, 8, 10);
+  // 金の ほし
+  if (t.name === 'gold') {
+    const s = 3 + Math.abs(Math.sin(time * 4 + ch.phase)) * 4;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(x + 16, y - 22 - s); ctx.lineTo(x + 17, y - 23); ctx.lineTo(x + 16 + s, y - 22);
+    ctx.lineTo(x + 17, y - 21); ctx.lineTo(x + 16, y - 22 + s); ctx.lineTo(x + 15, y - 21);
+    ctx.lineTo(x + 16 - s, y - 22); ctx.lineTo(x + 15, y - 23);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawMagnetRange() {
+  if (magnetTime <= 0) return;
+  const h = snake.segs[0];
+  const blink = magnetTime < 2 && Math.floor(magnetTime * 6) % 2 === 0;
+  ctx.beginPath();
+  ctx.arc(h.x, h.y, MAGNET_R, 0, Math.PI * 2);
+  ctx.fillStyle = blink ? 'rgba(232,51,58,.03)' : 'rgba(232,51,58,.08)';
+  ctx.fill();
+  ctx.setLineDash([14, 10]);
+  ctx.lineDashOffset = -time * 40;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = blink ? 'rgba(232,51,58,.25)' : 'rgba(232,51,58,.6)';
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawBall(x, y, r) {
+  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+  g.addColorStop(0, '#ffe46b');
+  g.addColorStop(0.55, '#ffa11c');
+  g.addColorStop(1, '#e8590c');
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.25, y - r * 0.45, r * 0.45, r * 0.2, -0.3, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,.45)';
+  ctx.fill();
+}
+
+function drawSnake() {
+  if (flashTime > 0 && Math.floor(flashTime * 12) % 2 === 0) ctx.globalAlpha = 0.4;
+  const segs = snake.segs;
+  for (let i = segs.length - 1; i >= 0; i--) drawBall(segs[i].x, segs[i].y, SEG_R);
+  // め
+  const h = segs[0], a = snake.angle;
+  for (const side of [-1, 1]) {
+    const ex = h.x + Math.cos(a) * 5 + Math.cos(a + Math.PI / 2) * side * 7;
+    const ey = h.y + Math.sin(a) * 5 + Math.sin(a + Math.PI / 2) * side * 7;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ex + Math.cos(a) * 2, ey + Math.sin(a) * 2, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#222';
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawStick() {
+  if (!('ontouchstart' in window)) return;
+  const home = stickHome();
+  const base = input.touch ? { x: input.touch.bx, y: input.touch.by } : home;
+  let kx = 0, ky = 0;
+  if (input.touch) {
+    kx = input.touch.x - base.x; ky = input.touch.y - base.y;
+    const d = Math.hypot(kx, ky);
+    if (d > STICK_R) { kx = kx / d * STICK_R; ky = ky / d * STICK_R; }
+  }
+  ctx.beginPath();
+  ctx.arc(base.x, base.y, STICK_R, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,.2)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(base.x + kx, base.y + ky, 26, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.fill();
+}
+
+function draw() {
+  const head = snake ? snake.segs[0] : { x: WORLD_W / 2, y: WORLD_H / 2 };
+  const camX = head.x - viewW / 2, camY = head.y - viewH / 2;
+  drawBackground(camX, camY);
+  if (!snake) return;
+  ctx.save();
+  ctx.translate(-camX, -camY);
+  drawMagnetRange();
+  for (const b of blocks) drawBlock(b);
+  for (const ch of chests) drawChest(ch);
+  for (const m of magnets) drawMagnet(m);
+  for (const c of crystals) drawCrystal(c);
+  drawSnake();
+  ctx.font = 'bold 32px sans-serif';
+  ctx.textAlign = 'center';
+  for (const p of popups) {
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#fff';
+    ctx.strokeText(p.text, p.x, p.y);
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  if (state === 'play') drawStick();
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  requestAnimationFrame(loop);
+  update(dt);
+  draw();
+}
+requestAnimationFrame(loop);
+
+// ほかの アプリから もどってきたとき
+document.addEventListener('visibilitychange', () => {
+  last = performance.now();
+  input.touch = null;
+  if (!document.hidden && audio && state === 'play') { try { audio.resume(); } catch (e) {} }
+});
+
+$('startBtn').addEventListener('click', startGame);
+$('retryBtn').addEventListener('click', startGame);
+$('muteBtn').addEventListener('click', e => { toggleMute(); e.currentTarget.blur(); });
+$('muteBtn').textContent = bgmMuted ? '🔇' : '🎵';
+
+// ✕ボタン：ゲームを おわりにして、ハイスコアを ほぞんする
+function quitGame() { gameOver('ゲームを おわりにしたよ', true); }
+$('quitBtn').addEventListener('click', e => { quitGame(); e.currentTarget.blur(); });
+</script>
+</body>
+</html>
